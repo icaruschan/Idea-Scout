@@ -2,11 +2,16 @@ import axios from "axios";
 import dotenv from "dotenv";
 dotenv.config({ override: true });
 
-const API_KEY = process.env.TWITTER_API_KEY || process.env.BACKUP_TWITTER_API_KEY;
-const API_BASE = "https://api.twitterapi.io/twitter";
+const useBlipbird = process.env.SCOUT_X_PROVIDER === "blipbird";
+const API_KEY = useBlipbird
+  ? process.env.BLIPBIRD_API_KEY?.trim()
+  : process.env.TWITTER_API_KEY || process.env.BACKUP_TWITTER_API_KEY;
+const API_BASE = useBlipbird ? "https://api.blipbird.com/twitter" : "https://api.twitterapi.io/twitter";
 
 const client = axios.create({
   baseURL: API_BASE,
+  maxRedirects: 0,
+  timeout: 30000,
   headers: {
     "X-API-Key": API_KEY,
   },
@@ -30,13 +35,23 @@ async function throttleRequest() {
 }
 
 async function getWithRetry(url: string, config?: any, retries = 4, initialDelay = 6000): Promise<any> {
+  if (!API_KEY) {
+    throw new Error(useBlipbird ? "Missing BLIPBIRD_API_KEY" : "Missing Twitter API key");
+  }
   let delay = initialDelay;
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       await throttleRequest();
-      return await client.get(url, config);
+      const response = await client.get(url, config);
+      if (response.data?.status === "error") throw new Error("X lookup failed");
+      return response;
     } catch (error: any) {
       const status = error.response?.status;
+      // Avoid logging the Axios config (it contains the selected key).
+      if (useBlipbird) {
+        throw new Error(status ? `Blipbird returned HTTP ${status}` : "Blipbird read failed");
+      }
+      if (status === 410) throw new Error("TwitterAPI.io has shut down (HTTP 410)");
       const errorData = error.response?.data;
       const errorMsg = errorData?.message || errorData?.error || error.message;
       const isRateLimit = status === 429 || errorMsg?.toLowerCase().includes("too many requests");
@@ -51,7 +66,7 @@ async function getWithRetry(url: string, config?: any, retries = 4, initialDelay
         delay *= 2; // exponential backoff
         continue;
       }
-      throw error;
+      throw new Error(status ? `Twitter API returned HTTP ${status}` : "Twitter API read failed");
     }
   }
 }
@@ -98,6 +113,7 @@ export async function searchCreatorPosts(
     let allTweets: any[] = [];
     let nextCursor: string | undefined = undefined;
     let page = 1;
+    const seenCursors = new Set<string>();
 
     do {
       const params: any = { query, queryType: "Latest" };
@@ -112,10 +128,11 @@ export async function searchCreatorPosts(
       const hasNext = response.data?.has_next_page;
       nextCursor = response.data?.next_cursor;
 
-      if (!hasNext || !nextCursor) {
+      if (!hasNext || !nextCursor || seenCursors.has(nextCursor)) {
         break;
       }
 
+      seenCursors.add(nextCursor);
       page++;
     } while (page <= 3);
 
@@ -141,7 +158,7 @@ export async function getTrends() {
 export async function getArticle(tweetId: string) {
   try {
     const response = await getWithRetry("/article", {
-      params: { articleId: tweetId },
+      params: useBlipbird ? { tweet_id: tweetId } : { articleId: tweetId },
     });
     // The response schema for /article contains the full text
     return response.data?.article?.text || response.data?.text || ""; 
