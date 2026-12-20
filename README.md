@@ -10,7 +10,7 @@ An automated agentic content scouting and multi-format idea engine. It monitors 
 * **Data Sources:** Notion API v5 (Custom-forked client with customized database reading endpoints).
 * **Scraping Tools:** 
   * [Apify API](https://apify.com/) (Extracts YouTube video transcripts and Instagram Reels data).
-  * [TwitterAPI.io](https://twitterapi.io/) (High-speed X search wrapper).
+  * X search and article reads (see the environment settings below).
 * **AI Engine:** [TokenRouter API](https://api.tokenrouter.com/v1) (MiniMax M3 for strategic content comprehension and outline planning; `x-ai/grok-4.3` for creative voice-matched tweet, thread, and article drafting).
 * **Environment:** TypeScript, Node.js, npm.
 
@@ -317,7 +317,10 @@ TOKENROUTER_API_KEY=tr-your-key-here
 OPENROUTER_API_KEY=sk-or-your-key
 OPENROUTER_MODEL=qwen/qwen3.6-plus
 
-# X (Twitter) Scraper wrapper (either key works)
+# Optional paid X reads. Set both values to switch away from retired TwitterAPI.io.
+# SCOUT_X_PROVIDER=blipbird
+# BLIPBIRD_API_KEY=
+# Legacy settings
 TWITTER_API_KEY=your-twitterapi-io-key
 BACKUP_TWITTER_API_KEY=backup-twitterapi-io-key
 TWITTER_MIN_VIEWS=3000
@@ -342,7 +345,10 @@ TRIGGER_ENV=dev
    - `NOTION_API_KEY`
    - `TOKENROUTER_API_KEY` ⚠️ **Critical** — missing this causes strategist and writer failures.
    - `APIFY_TOKEN` + `BACKUP_APIFY_TOKEN` through `BACKUP_APIFY_TOKEN_4`
-   - `TWITTER_API_KEY` and/or `BACKUP_TWITTER_API_KEY`
+   - For X, set `SCOUT_X_PROVIDER=blipbird` and `BLIPBIRD_API_KEY`. Each
+     creator scan reads up to three search pages before filtering. Reading
+     articles and threads can incur separate charges. Remove the selector
+     to restore legacy key routing. TwitterAPI.io remains offline.
    - `TWITTER_MIN_VIEWS` (default: `3000`)
 2. **Run Deploy Command:** Run this in your terminal to sync your workers to production:
    ```bash
